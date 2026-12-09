@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
-import { TodoItem, TodoRepeatType, AllDayOfWeek, ALL_DAYS_OF_WEEK } from '../../types';
+import { TodoItem, TodoRepeatType, TodoDifficulty, AllDayOfWeek, ALL_DAYS_OF_WEEK } from '../../types';
 import { formatDateKey } from '../../utils/dateUtils';
 import { ModalWrapper } from './ModalWrapper';
 
@@ -24,6 +24,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   const [repeatDays, setRepeatDays] = useState<AllDayOfWeek[]>(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']);
   const [targetDate, setTargetDate] = useState<string>(defaultDate || formatDateKey(new Date()));
   const [time, setTime] = useState<string>('');
+  const [difficulty, setDifficulty] = useState<TodoDifficulty>('sedang');
   const [notes, setNotes] = useState<string>('');
 
   useEffect(() => {
@@ -33,6 +34,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       setRepeatDays(editingTodo.repeatDays || ['Senin']);
       setTargetDate(editingTodo.targetDate || formatDateKey(new Date()));
       setTime(editingTodo.time || '');
+      setDifficulty(editingTodo.difficulty || 'sedang');
       setNotes(editingTodo.notes || '');
     } else {
       setTitle('');
@@ -40,6 +42,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       setRepeatDays(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']);
       setTargetDate(defaultDate || formatDateKey(new Date()));
       setTime('');
+      setDifficulty('sedang');
       setNotes('');
     }
   }, [editingTodo, defaultDate, isOpen]);
@@ -62,6 +65,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       repeatDays: repeatType === 'specific_days' ? repeatDays : undefined,
       targetDate: repeatType === 'once' ? targetDate : undefined,
       time: time || undefined,
+      difficulty,
       notes: notes.trim() || undefined
     });
     onClose();
@@ -186,6 +190,33 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             />
           </div>
         )}
+
+        {/* Difficulty Selection */}
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-mono-700 dark:text-mono-300 mb-2">
+            Tingkat Kesulitan
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              { id: 'sulit', label: 'Sulit' },
+              { id: 'sedang', label: 'Sedang' },
+              { id: 'mudah', label: 'Mudah' }
+            ] as const).map((lvl) => (
+              <button
+                key={lvl.id}
+                type="button"
+                onClick={() => setDifficulty(lvl.id)}
+                className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${
+                  difficulty === lvl.id
+                    ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-sm'
+                    : 'bg-mono-50 dark:bg-mono-950 text-mono-700 dark:text-mono-300 border-mono-200 dark:border-mono-800 hover:border-mono-400'
+                }`}
+              >
+                {lvl.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {/* Time (optional) */}
         <div>

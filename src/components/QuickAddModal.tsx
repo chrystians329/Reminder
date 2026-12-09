@@ -32,9 +32,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
         <div className="space-y-3">
           
-          {/* Section 1: Tugas & PR */}
+          {/* Section 1: Tugas */}
           <div className="p-3.5 rounded-2xl border border-mono-200 dark:border-mono-800 bg-mono-50 dark:bg-mono-950 space-y-2">
-            <p className="font-extrabold text-sm">Tugas & PR</p>
+            <p className="font-extrabold text-sm">Tugas</p>
             <div className="flex items-center gap-2 pt-1 border-t border-mono-200 dark:border-mono-800">
               <button
                 onClick={() => {

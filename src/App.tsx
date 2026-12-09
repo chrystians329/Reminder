@@ -241,6 +241,12 @@ export function App() {
     broadcastAll(schedules, updatedTasks, events);
   };
 
+  const handleRescheduleTask = (id: string, dueDate: string, dueTime?: string) => {
+    const updatedTasks = StorageService.updateTask(id, { dueDate, dueTime });
+    setTasks(updatedTasks);
+    broadcastAll(schedules, updatedTasks, events);
+  };
+
   const handlePurgeCompletedOrExpired = () => {
     const updated = StorageService.purgeCompletedOrExpiredTasks();
     setTasks(updated);
@@ -411,7 +417,7 @@ export function App() {
   }).length;
 
   return (
-    <div className="min-h-screen bg-mono-50 text-mono-950 dark:bg-mono-950 dark:text-mono-50 transition-colors duration-200 font-sans flex flex-col">
+    <div className="min-h-screen bg-mono-surface text-mono-950 dark:text-mono-50 transition-colors duration-200 font-sans flex flex-col">
       
       {/* Top Header */}
       <Header
@@ -439,20 +445,8 @@ export function App() {
             todos={todos}
             onToggleTask={handleToggleTask}
             onUpdateSubTasks={handleUpdateSubTasks}
-            onDeleteTask={handleDeleteTask}
-            onOpenEditTask={handleOpenEditTask}
-            onOpenEditSchedule={handleOpenEditSchedule}
             onToggleEvent={handleToggleEvent}
-            onDeleteEvent={handleDeleteEvent}
-            onOpenEditEvent={handleOpenEditEvent}
-            onOpenAddTodo={() => handleOpenAddTodo()}
-            onOpenEditTodo={handleOpenEditTodo}
             onToggleTodo={handleToggleTodo}
-            onDeleteTodo={handleDeleteTodo}
-            onOpenAddTask={handleOpenAddTask}
-            onOpenAddSchedule={handleOpenAddSchedule}
-            onOpenAddEvent={handleOpenAddEvent}
-            onOpenBulkAdd={handleOpenBulkAdd}
             onNavigateToTab={(tab) => setActiveTab(tab)}
           />
         )}
@@ -481,6 +475,7 @@ export function App() {
             onOpenAddTask={handleOpenAddTask}
             onOpenBulkAddTask={() => handleOpenBulkAdd('task')}
             onOpenEditTask={handleOpenEditTask}
+            onRescheduleTask={handleRescheduleTask}
             onPurgeCompletedOrExpired={handlePurgeCompletedOrExpired}
           />
         )}

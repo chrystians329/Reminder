@@ -265,7 +265,17 @@ export const StorageService = {
   },
 
   toggleEventCompleted(id: string): OutOfSchoolEvent[] {
-    const events = this.getEvents().map(item => item.id === id ? { ...item, completed: !item.completed } : item);
+    const events = this.getEvents().map(item => {
+      if (item.id === id) {
+        const nextState = !item.completed;
+        return {
+          ...item,
+          completed: nextState,
+          completedAt: nextState ? new Date().toISOString() : undefined
+        };
+      }
+      return item;
+    });
     this.saveEvents(events);
     return events;
   },
@@ -350,26 +360,33 @@ export const StorageService = {
   },
 
   // --- Daily Notes ---
-  getDailyNote(dateStr: string = formatDateKey(new Date())): string {
+  getAllDailyNotes(): Record<string, DailyNote> {
     try {
       const data = localStorage.getItem(KEYS.NOTES);
-      const notes: Record<string, DailyNote> = data ? JSON.parse(data) : {};
-      return notes[dateStr]?.content || '';
+      return data ? JSON.parse(data) : {};
     } catch {
-      return '';
+      return {};
     }
+  },
+
+  getDailyNote(dateStr: string = formatDateKey(new Date())): string {
+    const notes = this.getAllDailyNotes();
+    return notes[dateStr]?.content || '';
   },
 
   saveDailyNote(dateStr: string, content: string) {
     try {
-      const data = localStorage.getItem(KEYS.NOTES);
-      const notes: Record<string, DailyNote> = data ? JSON.parse(data) : {};
-      notes[dateStr] = {
-        id: 'note-' + dateStr,
-        date: dateStr,
-        content,
-        updatedAt: new Date().toISOString()
-      };
+      const notes = this.getAllDailyNotes();
+      if (!content.trim()) {
+        delete notes[dateStr];
+      } else {
+        notes[dateStr] = {
+          id: 'note-' + dateStr,
+          date: dateStr,
+          content,
+          updatedAt: new Date().toISOString()
+        };
+      }
       localStorage.setItem(KEYS.NOTES, JSON.stringify(notes));
     } catch (e) {
       console.error(e);
@@ -400,12 +417,13 @@ export const StorageService = {
   // --- Export & Import ---
   exportBackupJSON(): string {
     const payload = {
-      version: '1.1',
+      version: '1.2',
       exportedAt: new Date().toISOString(),
       schedules: this.getSchedules(),
       tasks: this.getTasks(),
       events: this.getEvents(),
       todos: this.getTodos(),
+      notes: this.getAllDailyNotes(),
       settings: this.getSettings()
     };
     return JSON.stringify(payload, null, 2);
@@ -418,6 +436,9 @@ export const StorageService = {
       if (Array.isArray(parsed.tasks)) this.saveTasks(parsed.tasks);
       if (Array.isArray(parsed.events)) this.saveEvents(parsed.events);
       if (Array.isArray(parsed.todos)) this.saveTodos(parsed.todos);
+      if (parsed.notes && typeof parsed.notes === 'object') {
+        localStorage.setItem(KEYS.NOTES, JSON.stringify(parsed.notes));
+      }
       if (parsed.settings) this.saveSettings(parsed.settings);
       return true;
     } catch (e) {
@@ -431,6 +452,7 @@ export const StorageService = {
     this.saveTasks([]);
     this.saveEvents([]);
     this.saveTodos([]);
+    localStorage.setItem(KEYS.NOTES, JSON.stringify({}));
     this.saveSettings(DEFAULT_SETTINGS);
   }
 };

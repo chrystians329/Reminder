@@ -127,3 +127,58 @@ export function getUpcomingDays(baseDateStr: string = formatDateKey(new Date()),
   return list;
 }
 
+export type CompletedTimeFilter = 'semua' | 'hari_ini' | '7_hari' | '30_hari' | 'bulan_ini' | 'kustom';
+
+/**
+ * Format completion ISO timestamp: e.g. "Kamis, 3 Desember 2026 ~ 14:57"
+ */
+export function formatCompletedTimestamp(isoStr?: string): string {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  const dayName = INDONESIAN_DAYS[d.getDay()];
+  const dayNum = d.getDate();
+  const monthName = INDONESIAN_MONTHS[d.getMonth()];
+  const year = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${dayName}, ${dayNum} ${monthName} ${year} ~ ${hh}:${mm}`;
+}
+
+/**
+ * Check if an item's completion timestamp falls within the selected time filter
+ */
+export function matchesCompletedTimeFilter(
+  completedAt: string | undefined,
+  filter: CompletedTimeFilter,
+  customDate?: string
+): boolean {
+  if (filter === 'semua') return true;
+  if (!completedAt) return false;
+  const d = new Date(completedAt);
+  if (Number.isNaN(d.getTime())) return false;
+
+  const now = new Date();
+  const itemDateKey = formatDateKey(d);
+  const todayKey = formatDateKey(now);
+
+  if (filter === 'hari_ini') {
+    return itemDateKey === todayKey;
+  }
+  if (filter === '7_hari') {
+    const minKey = addDays(todayKey, -6);
+    return itemDateKey >= minKey && itemDateKey <= todayKey;
+  }
+  if (filter === '30_hari') {
+    const minKey = addDays(todayKey, -29);
+    return itemDateKey >= minKey && itemDateKey <= todayKey;
+  }
+  if (filter === 'bulan_ini') {
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  }
+  if (filter === 'kustom') {
+    return !customDate || itemDateKey === customDate;
+  }
+  return true;
+}
+

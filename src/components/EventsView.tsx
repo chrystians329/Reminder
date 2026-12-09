@@ -6,7 +6,7 @@ import {
   Circle 
 } from 'lucide-react';
 import { OutOfSchoolEvent, PriorityTier } from '../types';
-import { formatRelativeDate, formatDateKey } from '../utils/dateUtils';
+import { formatRelativeDate, formatDateKey, formatCompletedTimestamp } from '../utils/dateUtils';
 
 interface EventsViewProps {
   events: OutOfSchoolEvent[];
@@ -37,6 +37,9 @@ export const EventsView: React.FC<EventsViewProps> = ({
     if (statusFilter === 'selesai' && !e.completed) return false;
     return true;
   }).sort((a, b) => {
+    if (statusFilter === 'selesai') {
+      return (b.completedAt || b.createdAt).localeCompare(a.completedAt || a.createdAt);
+    }
     const tierScore: Record<PriorityTier, number> = { penting: 1, sedang: 2, tidak: 3 };
     if (tierScore[a.tier] !== tierScore[b.tier]) {
       return tierScore[a.tier] - tierScore[b.tier];
@@ -73,16 +76,19 @@ export const EventsView: React.FC<EventsViewProps> = ({
   return (
     <div className="space-y-6 pb-20">
       
-      {/* Header Bar */}
-      <div className="bg-white dark:bg-mono-900 border border-mono-200 dark:border-mono-800 rounded-2xl p-5 sm:p-6 shadow-sm">
+      {/* Level 1: Header Bar */}
+      <div className="bg-white dark:bg-mono-900 border border-mono-200 dark:border-mono-800 rounded-3xl p-5 sm:p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="text-xs font-mono font-bold tracking-wider uppercase text-mono-500">
+          <div className="space-y-1">
+            <div className="text-[11px] font-mono font-bold tracking-widest uppercase text-mono-500">
               AGENDA LUAR
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-mono-950 dark:text-mono-50">
               Daftar Agenda Luar
             </h1>
+            <p className="text-xs text-mono-500 font-medium">
+              {countPenting} penting ~ {countSedang} sedang ~ {countTidak} biasa
+            </p>
           </div>
 
           <div className="flex items-center flex-wrap gap-2 self-start sm:self-auto">
@@ -235,23 +241,24 @@ export const EventsView: React.FC<EventsViewProps> = ({
               evt.time ? `Pukul ${evt.time}` : '',
               evt.location
             ].filter(Boolean).join(' ~ ');
+            const completedLabel = evt.completed && evt.completedAt ? formatCompletedTimestamp(evt.completedAt) : '';
 
             return (
               <div
                 key={evt.id}
-                className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                className={`p-4 sm:p-5 rounded-2xl border transition-all flex flex-col justify-between ${
                   isSelected
                     ? 'border-black dark:border-white ring-2 ring-mono-400'
                     : evt.completed
-                    ? 'bg-mono-50 dark:bg-mono-950 border-mono-200 dark:border-mono-800 opacity-60'
+                    ? 'bg-mono-50/80 dark:bg-mono-900/40 border-mono-200 dark:border-mono-800'
                     : evt.tier === 'penting'
-                    ? 'bg-white dark:bg-mono-900 border-2 border-black dark:border-white shadow-sm'
-                    : 'bg-white dark:bg-mono-900 border-mono-200 dark:border-mono-800 hover:border-mono-400'
+                    ? 'bg-white dark:bg-mono-900 border-mono-300 dark:border-mono-700 border-l-4 border-l-black dark:border-l-white shadow-sm'
+                    : 'bg-white dark:bg-mono-900 border-mono-200 dark:border-mono-800 hover:border-mono-400 shadow-sm'
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       {/* Checkbox selection for mass delete */}
                       <input
                         type="checkbox"
@@ -275,41 +282,48 @@ export const EventsView: React.FC<EventsViewProps> = ({
                       </button>
 
                       {evt.tier === 'penting' && (
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-black text-white dark:bg-white dark:text-black">
+                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-black text-white dark:bg-white dark:text-black">
                           PENTING
                         </span>
                       )}
                       {evt.tier === 'sedang' && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-black dark:border-white text-mono-900 dark:text-mono-100">
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border border-black dark:border-white text-mono-900 dark:text-mono-100">
                           SEDANG
                         </span>
                       )}
                       {evt.tier === 'tidak' && (
-                        <span className="text-[10px] font-medium tracking-wider px-2 py-0.5 rounded bg-mono-200 dark:bg-mono-800 text-mono-600 dark:text-mono-400">
+                        <span className="text-[10px] font-medium tracking-wider px-2 py-0.5 rounded-md bg-mono-200 dark:bg-mono-800 text-mono-600 dark:text-mono-400">
                           BIASA
                         </span>
                       )}
                     </div>
 
                     {/* Date badge */}
-                    <span className="text-xs font-mono font-bold text-mono-600 dark:text-mono-400">
+                    <span className="text-xs font-mono font-bold text-mono-600 dark:text-mono-400 shrink-0">
                       {dateInfo}
                     </span>
                   </div>
 
-                  <h3 className={`text-base font-bold mt-2.5 tracking-tight ${evt.completed ? 'line-through text-mono-400' : ''}`}>
+                  <h3 className={`text-base sm:text-[17px] font-extrabold mt-2.5 tracking-tight leading-snug ${evt.completed ? 'line-through text-mono-500' : 'text-mono-950 dark:text-mono-50'}`}>
                     {evt.title}
                   </h3>
 
                   {/* Metadata combined with ~ */}
                   {eventMeta && (
-                    <div className="text-xs text-mono-600 dark:text-mono-400 mt-2 font-mono">
+                    <div className="text-xs text-mono-600 dark:text-mono-400 mt-1.5 font-mono">
                       {eventMeta}
                     </div>
                   )}
 
+                  {/* Completion timestamp */}
+                  {completedLabel && (
+                    <div className="text-[11px] font-mono font-semibold text-mono-700 dark:text-mono-300 bg-mono-100 dark:bg-mono-800/70 px-2.5 py-1 rounded-lg inline-block mt-2 border border-mono-200 dark:border-mono-700">
+                      Selesai pada {completedLabel}
+                    </div>
+                  )}
+
                   {evt.description && (
-                    <p className="text-xs text-mono-600 dark:text-mono-400 mt-2 whitespace-pre-line bg-mono-50 dark:bg-mono-950 p-2.5 rounded-xl border border-mono-100 dark:border-mono-800/80">
+                    <p className="text-xs text-mono-600 dark:text-mono-400 mt-2.5 whitespace-pre-line bg-mono-50 dark:bg-mono-950 p-2.5 rounded-xl border border-mono-100 dark:border-mono-800/80">
                       {evt.description}
                     </p>
                   )}

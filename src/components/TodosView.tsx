@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { 
   CheckSquare, 
-  Plus
+  Plus,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
-import { TodoItem, AllDayOfWeek } from '../types';
+import { TodoItem, TodoDifficulty, AllDayOfWeek } from '../types';
 import { formatDateKey, getDayName, formatFullIndonesianDate, addDays } from '../utils/dateUtils';
 import { TodoItemRow } from './TodoItemRow';
 
@@ -25,6 +27,7 @@ export const TodosView: React.FC<TodosViewProps> = ({
   const todayKey = formatDateKey(new Date());
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [activeFilter, setActiveFilter] = useState<'selected_day' | 'all'>('selected_day');
+  const [difficultyFilter, setDifficultyFilter] = useState<'semua' | TodoDifficulty>('semua');
 
   const selectedDayName = getDayName(selectedDate) as AllDayOfWeek;
 
@@ -40,9 +43,31 @@ export const TodosView: React.FC<TodosViewProps> = ({
     return false;
   };
 
-  const activeTodosOnSelectedDate = todos.filter(t => 
-    isTodoActiveOnDate(t, selectedDate, selectedDayName)
+  const difficultyRank: Record<TodoDifficulty, number> = { sulit: 1, sedang: 2, mudah: 3 };
+  const sortByDifficulty = (list: TodoItem[]) =>
+    [...list].sort((a, b) => {
+      const rankA = difficultyRank[a.difficulty || 'sedang'];
+      const rankB = difficultyRank[b.difficulty || 'sedang'];
+      if (rankA !== rankB) return rankA - rankB;
+      return (a.time || '23:59').localeCompare(b.time || '23:59');
+    });
+
+  const activeTodosOnSelectedDate = sortByDifficulty(
+    todos.filter(t => isTodoActiveOnDate(t, selectedDate, selectedDayName))
   );
+
+  const displayedDailyTodos = activeTodosOnSelectedDate.filter(t =>
+    difficultyFilter === 'semua' ? true : (t.difficulty || 'sedang') === difficultyFilter
+  );
+
+  const displayedAllTodos = sortByDifficulty(todos).filter(t =>
+    difficultyFilter === 'semua' ? true : (t.difficulty || 'sedang') === difficultyFilter
+  );
+
+  const baseListForCounts = activeFilter === 'selected_day' ? activeTodosOnSelectedDate : todos;
+  const countSulit = baseListForCounts.filter(t => (t.difficulty || 'sedang') === 'sulit').length;
+  const countSedang = baseListForCounts.filter(t => (t.difficulty || 'sedang') === 'sedang').length;
+  const countMudah = baseListForCounts.filter(t => (t.difficulty || 'sedang') === 'mudah').length;
 
   const completedCount = activeTodosOnSelectedDate.filter(t => 
     (t.completedDates || []).includes(selectedDate)
@@ -54,17 +79,17 @@ export const TodosView: React.FC<TodosViewProps> = ({
   return (
     <div className="space-y-6 pb-20">
       
-      {/* Header Bar */}
+      {/* Level 1: Header Bar */}
       <div className="bg-white dark:bg-mono-900 border border-mono-200 dark:border-mono-800 rounded-3xl p-5 sm:p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="text-xs font-mono font-bold tracking-wider uppercase text-mono-500">
+          <div className="space-y-1">
+            <div className="text-[11px] font-mono font-bold tracking-widest uppercase text-mono-500">
               KEBIASAAN & RUTINITAS
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-mono-950 dark:text-mono-50">
               To-Do List Berulang
             </h1>
-            <p className="text-xs text-mono-600 dark:text-mono-400 mt-1">
+            <p className="text-xs text-mono-500 font-medium">
               Daftar kegiatan harian, mingguan, atau sekali yang ter-reset otomatis setiap hari baru.
             </p>
           </div>
@@ -80,9 +105,45 @@ export const TodosView: React.FC<TodosViewProps> = ({
           </div>
         </div>
 
+        {/* Difficulty Filter Chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pt-4 mt-5 border-t border-mono-200 dark:border-mono-800 pb-1">
+          <button
+            onClick={() => setDifficultyFilter('semua')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+              difficultyFilter === 'semua'
+                ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
+                : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-200 dark:border-mono-800 hover:border-mono-400'
+            }`}
+          >
+            Semua Tingkat ({baseListForCounts.length})
+          </button>
+          {([
+            { id: 'sulit', label: 'Sulit', count: countSulit },
+            { id: 'sedang', label: 'Sedang', count: countSedang },
+            { id: 'mudah', label: 'Mudah', count: countMudah }
+          ] as const).map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setDifficultyFilter(item.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border flex items-center gap-1.5 ${
+                difficultyFilter === item.id
+                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
+                  : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-200 dark:border-mono-800 hover:border-mono-400'
+              }`}
+            >
+              <span>{item.label}</span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                difficultyFilter === item.id ? 'bg-white text-black dark:bg-black dark:text-white' : 'bg-mono-200 dark:bg-mono-800'
+              }`}>
+                {item.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
         {/* Progress Bar (for selected date) */}
         {activeFilter === 'selected_day' && totalCount > 0 && (
-          <div className="mt-5 pt-4 border-t border-mono-100 dark:border-mono-800 space-y-2">
+          <div className="mt-4 pt-4 border-t border-mono-100 dark:border-mono-800 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold">
               <span>Pencapaian: {completedCount} dari {totalCount} selesai</span>
               <span className="font-mono">{progressPercent}%</span>
@@ -97,10 +158,10 @@ export const TodosView: React.FC<TodosViewProps> = ({
         )}
       </div>
 
-      {/* Date Navigation & View Mode Switcher */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        {/* Filter Toggle: Tanggal Ini vs Semua */}
-        <div className="inline-flex p-1 rounded-2xl bg-mono-100 dark:bg-mono-900 border border-mono-200 dark:border-mono-800">
+      {/* Level 2: View Mode Switcher & Fixed-Position Day Pagination */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        {/* Filter Toggle: Harian vs Semua */}
+        <div className="inline-flex p-1 rounded-2xl bg-mono-100 dark:bg-mono-900 border border-mono-200 dark:border-mono-800 self-start">
           <button
             onClick={() => setActiveFilter('selected_day')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
@@ -123,60 +184,66 @@ export const TodosView: React.FC<TodosViewProps> = ({
           </button>
         </div>
 
-        {/* Date Selector (when in daily view) */}
+        {/* Fixed-slot Day Pagination (positions never shift when clicking) */}
         {activeFilter === 'selected_day' && (
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-[40px_1fr_84px_40px] sm:w-[380px] gap-1.5 items-center">
             <button
+              type="button"
               onClick={() => setSelectedDate(addDays(selectedDate, -1))}
-              className="px-2.5 py-1.5 rounded-xl border border-mono-200 dark:border-mono-800 text-xs font-bold bg-white dark:bg-mono-900 hover:bg-mono-100 dark:hover:bg-mono-800 transition-colors"
+              className="h-9 flex items-center justify-center rounded-xl border border-mono-200 dark:border-mono-800 bg-white dark:bg-mono-900 hover:bg-mono-100 dark:hover:bg-mono-800 transition-colors"
+              title="Hari Sebelumnya"
             >
-              ← Kemarin
+              <ChevronLeft className="w-4 h-4" />
             </button>
             <input
               type="date"
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-mono-200 dark:border-mono-800 text-xs font-bold bg-white dark:bg-mono-900 focus:outline-none"
+              onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+              className="h-9 w-full px-2.5 rounded-xl border border-mono-200 dark:border-mono-800 text-xs font-mono font-bold bg-white dark:bg-mono-900 text-center focus:outline-none"
             />
-            {selectedDate !== todayKey ? (
-              <button
-                onClick={() => setSelectedDate(todayKey)}
-                className="px-2.5 py-1.5 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-bold"
-              >
-                Hari Ini
-              </button>
-            ) : (
-              <button
-                onClick={() => setSelectedDate(addDays(selectedDate, 1))}
-                className="px-2.5 py-1.5 rounded-xl border border-mono-200 dark:border-mono-800 text-xs font-bold bg-white dark:bg-mono-900 hover:bg-mono-100 dark:hover:bg-mono-800 transition-colors"
-              >
-                Besok →
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setSelectedDate(todayKey)}
+              className={`h-9 px-2 rounded-xl text-xs font-bold transition-colors border ${
+                selectedDate === todayKey
+                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
+                  : 'bg-white dark:bg-mono-900 text-mono-700 dark:text-mono-300 border-mono-200 dark:border-mono-800 hover:border-black dark:hover:border-white'
+              }`}
+            >
+              Hari Ini
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDate(addDays(selectedDate, 1))}
+              className="h-9 flex items-center justify-center rounded-xl border border-mono-200 dark:border-mono-800 bg-white dark:bg-mono-900 hover:bg-mono-100 dark:hover:bg-mono-800 transition-colors"
+              title="Hari Berikutnya"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         )}
       </div>
 
-      {/* Content List */}
+      {/* Level 3: Content List */}
       {activeFilter === 'selected_day' ? (
-        activeTodosOnSelectedDate.length === 0 ? (
+        displayedDailyTodos.length === 0 ? (
           <div className="p-8 text-center border border-dashed border-mono-300 dark:border-mono-800 rounded-3xl bg-white dark:bg-mono-900 space-y-3">
             <CheckSquare className="w-8 h-8 mx-auto text-mono-400" />
-            <h3 className="font-extrabold text-base">Tidak ada to-do di hari {selectedDayName}</h3>
+            <h3 className="font-extrabold text-base">Tidak ada to-do pada filter ini</h3>
             <p className="text-xs text-mono-500 max-w-sm mx-auto">
-              Tidak ada to-do list berulang atau to-do sekali yang dijadwalkan pada {formatFullIndonesianDate(selectedDate)}.
+              Tidak ada to-do list yang aktif untuk {formatFullIndonesianDate(selectedDate)}.
             </p>
             <button
               onClick={onOpenAddTodo}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white dark:bg-white dark:text-black font-bold text-xs"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Tambah To-Do untuk {selectedDayName}</span>
+              <span>Tambah To-Do</span>
             </button>
           </div>
         ) : (
           <div className="space-y-2.5">
-            {activeTodosOnSelectedDate.map(todo => (
+            {displayedDailyTodos.map(todo => (
               <TodoItemRow
                 key={todo.id}
                 todo={todo}
@@ -190,7 +257,7 @@ export const TodosView: React.FC<TodosViewProps> = ({
         )
       ) : (
         /* All Todos View */
-        todos.length === 0 ? (
+        displayedAllTodos.length === 0 ? (
           <div className="p-8 text-center border border-dashed border-mono-300 dark:border-mono-800 rounded-3xl bg-white dark:bg-mono-900 space-y-3">
             <CheckSquare className="w-8 h-8 mx-auto text-mono-400" />
             <h3 className="font-extrabold text-base">Belum Ada To-Do List</h3>
@@ -207,7 +274,7 @@ export const TodosView: React.FC<TodosViewProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {todos.map(todo => (
+            {displayedAllTodos.map(todo => (
               <TodoItemRow
                 key={todo.id}
                 todo={todo}

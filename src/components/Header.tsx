@@ -59,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({
   const navItems: { id: ActiveTab; label: string; badge?: number }[] = [
     { id: 'dashboard', label: 'Hari Ini' },
     { id: 'schedule', label: 'Jadwal' },
-    { id: 'tasks', label: 'Tugas & PR', badge: pendingTasksCount },
+    { id: 'tasks', label: 'Tugas', badge: pendingTasksCount },
     { id: 'todos', label: 'To-Do', badge: pendingTodosCount },
     { id: 'events', label: 'Agenda Luar' },
     { id: 'calendar', label: 'Kalender' },

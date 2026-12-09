@@ -243,7 +243,7 @@ export const BulkAddModal: React.FC<BulkAddModalProps> = ({
 
   const getTitle = () => {
     if (type === 'schedule') return 'Tambah Massal Jadwal';
-    if (type === 'task') return 'Tambah Massal Tugas & PR';
+    if (type === 'task') return 'Tambah Massal Tugas';
     return 'Tambah Massal Agenda Luar';
   };
 

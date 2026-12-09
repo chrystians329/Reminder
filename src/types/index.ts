@@ -6,6 +6,7 @@ export type AllDayOfWeek = 'Senin' | 'Selasa' | 'Rabu' | 'Kamis' | 'Jumat' | 'Sa
 export const ALL_DAYS_OF_WEEK: AllDayOfWeek[] = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
 export type TodoRepeatType = 'once' | 'daily' | 'specific_days';
+export type TodoDifficulty = 'mudah' | 'sedang' | 'sulit';
 
 export interface TodoItem {
   id: string;
@@ -14,6 +15,7 @@ export interface TodoItem {
   repeatDays?: AllDayOfWeek[]; // e.g. ['Senin', 'Minggu']
   targetDate?: string; // YYYY-MM-DD for 'once'
   time?: string; // "07:00" (opsional)
+  difficulty?: TodoDifficulty; // 'mudah' | 'sedang' | 'sulit'
   notes?: string;
   completedDates: string[]; // List of YYYY-MM-DD when completed
   createdAt: string;
@@ -63,6 +65,7 @@ export interface OutOfSchoolEvent {
   tier: PriorityTier; // 'penting' | 'sedang' | 'tidak'
   location?: string;
   completed: boolean;
+  completedAt?: string;
   createdAt: string;
 }
 

@@ -1,18 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { 
   CheckCircle2, 
-  Circle, 
-  ChevronRight,
-  Trash2,
-  Edit2
+  Circle
 } from 'lucide-react';
-import { SchoolSchedule, TaskItem, OutOfSchoolEvent, DayOfWeek, PriorityTier, SubTaskItem, TodoItem, AllDayOfWeek } from '../types';
+import { 
+  SchoolSchedule, 
+  TaskItem, 
+  OutOfSchoolEvent, 
+  PriorityTier, 
+  SubTaskItem, 
+  TodoItem, 
+  TodoDifficulty,
+  AllDayOfWeek 
+} from '../types';
 import { 
   formatDateKey, 
   getDayName, 
   formatFullIndonesianDate, 
   addDays, 
-  isSchoolDay 
+  isSchoolDay,
+  formatCompletedTimestamp
 } from '../utils/dateUtils';
 import { StorageService } from '../services/storage';
 import { TaskTreeItem } from './TaskTreeItem';
@@ -25,20 +32,8 @@ interface DashboardViewProps {
   todos?: TodoItem[];
   onToggleTask: (id: string) => void;
   onUpdateSubTasks: (taskId: string, subTasks: SubTaskItem[]) => void;
-  onDeleteTask: (id: string) => void;
-  onOpenEditTask?: (task: TaskItem) => void;
-  onOpenEditSchedule?: (schedule: SchoolSchedule) => void;
   onToggleEvent: (id: string) => void;
-  onDeleteEvent: (id: string) => void;
-  onOpenEditEvent?: (event: OutOfSchoolEvent) => void;
-  onOpenAddTodo: () => void;
-  onOpenEditTodo: (todo: TodoItem) => void;
   onToggleTodo: (id: string, dateKey: string) => void;
-  onDeleteTodo: (id: string) => void;
-  onOpenAddTask: (subjectName?: string, defaultDate?: string) => void;
-  onOpenAddSchedule: (defaultDay?: DayOfWeek) => void;
-  onOpenAddEvent: (defaultDate?: string) => void;
-  onOpenBulkAdd: (type: 'schedule' | 'task' | 'event') => void;
   onNavigateToTab: (tab: 'schedule' | 'tasks' | 'events' | 'calendar' | 'todos') => void;
 }
 
@@ -49,20 +44,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   todos = [],
   onToggleTask,
   onUpdateSubTasks,
-  onDeleteTask,
-  onOpenEditTask,
-  onOpenEditSchedule,
   onToggleEvent,
-  onDeleteEvent,
-  onOpenEditEvent,
-  onOpenAddTodo,
-  onOpenEditTodo,
   onToggleTodo,
-  onDeleteTodo,
-  onOpenAddTask,
-  onOpenAddSchedule,
-  onOpenAddEvent,
-  onOpenBulkAdd,
   onNavigateToTab
 }) => {
   const todayKey = formatDateKey(new Date());
@@ -95,6 +78,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         .sort((a, b) => a.startTime.localeCompare(b.startTime))
     : [];
 
+  // Subject names scheduled for today (for linking tasks without explicit deadline)
   const subjectsOnSelectedDay = todaySchedules.map(s => s.subject.trim().toLowerCase());
   const scheduleIdsOnSelectedDay = new Set(todaySchedules.map(s => s.id));
 
@@ -112,13 +96,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
 
     // 2. Task has NO dueDate (optional deadline feature)
-    // If linked to a subject, check if that subject exists in today's schedule
     if (t.subjectName || t.scheduleId) {
       const isMatch = (t.scheduleId && scheduleIdsOnSelectedDay.has(t.scheduleId)) ||
         (t.subjectName && subjectsOnSelectedDay.includes(t.subjectName.trim().toLowerCase()));
       if (isMatch) return true;
     } else {
-      // General task with no subject and no deadline shows on today's view
       if (selectedDate === todayKey) return true;
     }
 
@@ -139,7 +121,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return (a.time || '23:59').localeCompare(b.time || '23:59');
     });
 
-  // Filter To-Do items active for selectedDate
+  // Filter To-Do items active for selectedDate & sort by difficulty
   const selectedDayNameFull = getDayName(selectedDate) as AllDayOfWeek;
   const isTodoActive = (todo: TodoItem): boolean => {
     if (todo.repeatType === 'daily') return true;
@@ -152,7 +134,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return false;
   };
 
-  const todayTodos = todos.filter(isTodoActive);
+  const difficultyRank: Record<TodoDifficulty, number> = { sulit: 1, sedang: 2, mudah: 3 };
+  const todayTodos = todos.filter(isTodoActive).sort((a, b) => {
+    const rankA = difficultyRank[a.difficulty || 'sedang'];
+    const rankB = difficultyRank[b.difficulty || 'sedang'];
+    if (rankA !== rankB) return rankA - rankB;
+    return (a.time || '23:59').localeCompare(b.time || '23:59');
+  });
   const completedTodosToday = todayTodos.filter(t => (t.completedDates || []).includes(selectedDate)).length;
 
   // Quick stats
@@ -165,7 +153,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Information banner combining adjacent texts with ~
   const bannerInfoParts = [
-    isSchool ? `Jadwal: Hari ${selectedDayName}` : 'Hari Libur',
+    isSchool ? 'Hari Sekolah' : 'Hari Libur',
     importantEventsToday > 0 ? `${importantEventsToday} Agenda Penting` : '',
     pendingTasksToday > 0 ? `${pendingTasksToday} Tugas Belum Selesai` : ''
   ].filter(Boolean);
@@ -173,87 +161,86 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   return (
     <div className="space-y-6 pb-20">
       
-      {/* Top Banner & Date Picker Bar */}
-      <div className="bg-white dark:bg-mono-900 border border-mono-200 dark:border-mono-800 rounded-2xl p-4 sm:p-6 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="text-xs font-mono font-bold tracking-wider uppercase text-mono-500 dark:text-mono-400">
-              DASHBOARD
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">
-              {formatFullIndonesianDate(selectedDate)}
-            </h1>
-            {bannerInfoParts.length > 0 && (
-              <p className="text-xs sm:text-sm text-mono-600 dark:text-mono-400 mt-1">
-                {bannerInfoParts.join(' ~ ')}
-              </p>
-            )}
+      {/* Level 1: Top Banner & Fixed-Grid Day Pagination */}
+      <div className="bg-white dark:bg-mono-900 border border-mono-200 dark:border-mono-800 rounded-3xl p-4 sm:p-6 shadow-sm space-y-4">
+        {/* Top Day Information (only place displaying the day name) */}
+        <div className="space-y-1">
+          <div className="text-[11px] font-mono font-bold tracking-widest uppercase text-mono-500 dark:text-mono-400">
+            DASHBOARD ~ RINGKASAN HARIAN
           </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-mono-950 dark:text-mono-50">
+            {formatFullIndonesianDate(selectedDate)}
+          </h1>
+          {bannerInfoParts.length > 0 && (
+            <p className="text-xs sm:text-sm text-mono-600 dark:text-mono-400 font-medium">
+              {bannerInfoParts.join(' ~ ')}
+            </p>
+          )}
+        </div>
 
-          {/* Date Switcher Quick Chips */}
-          <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
-            <button
-              onClick={() => setSelectedDate(todayKey)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-                selectedDate === todayKey
-                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
-                  : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-300 dark:border-mono-700 hover:border-mono-950 dark:hover:border-mono-100'
-              }`}
-            >
-              Hari Ini
-            </button>
-            <button
-              onClick={() => setSelectedDate(addDays(todayKey, 1))}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-                selectedDate === addDays(todayKey, 1)
-                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
-                  : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-300 dark:border-mono-700 hover:border-mono-950 dark:hover:border-mono-100'
-              }`}
-            >
-              Besok
-            </button>
-            <button
-              onClick={() => setSelectedDate(addDays(todayKey, 2))}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-                selectedDate === addDays(todayKey, 2)
-                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
-                  : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-300 dark:border-mono-700 hover:border-mono-950 dark:hover:border-mono-100'
-              }`}
-            >
-              Lusa
-            </button>
-            <button
-              onClick={() => setSelectedDate(addDays(todayKey, 7))}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-                selectedDate === addDays(todayKey, 7)
-                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
-                  : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-300 dark:border-mono-700 hover:border-mono-950 dark:hover:border-mono-100'
-              }`}
-            >
-              +7 Hari
-            </button>
-
-            {/* Custom Date Input */}
-            <div className="relative">
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg bg-mono-100 dark:bg-mono-800 border border-mono-300 dark:border-mono-700 text-mono-900 dark:text-mono-100 cursor-pointer"
-                title="Pilih tanggal kustom"
-              />
-            </div>
-          </div>
+        {/* Fixed-position Day Pagination Bar (equal grid slots so buttons never shift) */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedDate(todayKey)}
+            className={`h-9 w-full px-3 rounded-xl text-xs font-bold transition-all border ${
+              selectedDate === todayKey
+                ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-sm'
+                : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-300 dark:border-mono-700 hover:border-mono-950 dark:hover:border-mono-100'
+            }`}
+          >
+            Hari Ini
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedDate(addDays(todayKey, 1))}
+            className={`h-9 w-full px-3 rounded-xl text-xs font-bold transition-all border ${
+              selectedDate === addDays(todayKey, 1)
+                ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-sm'
+                : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-300 dark:border-mono-700 hover:border-mono-950 dark:hover:border-mono-100'
+            }`}
+          >
+            Besok
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedDate(addDays(todayKey, 2))}
+            className={`h-9 w-full px-3 rounded-xl text-xs font-bold transition-all border ${
+              selectedDate === addDays(todayKey, 2)
+                ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-sm'
+                : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-300 dark:border-mono-700 hover:border-mono-950 dark:hover:border-mono-100'
+            }`}
+          >
+            Lusa
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedDate(addDays(todayKey, 7))}
+            className={`h-9 w-full px-3 rounded-xl text-xs font-bold transition-all border ${
+              selectedDate === addDays(todayKey, 7)
+                ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-sm'
+                : 'bg-transparent text-mono-700 dark:text-mono-300 border-mono-300 dark:border-mono-700 hover:border-mono-950 dark:hover:border-mono-100'
+            }`}
+          >
+            +7 Hari
+          </button>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+            className="col-span-2 sm:col-span-1 h-9 w-full px-2.5 text-xs font-mono font-bold rounded-xl bg-mono-100 dark:bg-mono-800 border border-mono-300 dark:border-mono-700 text-mono-900 dark:text-mono-100 cursor-pointer text-center"
+            title="Pilih tanggal kustom"
+          />
         </div>
 
         {/* Quick summary metric cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mt-5 pt-5 border-t border-mono-200 dark:border-mono-800 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 pt-4 border-t border-mono-200 dark:border-mono-800 text-center">
           <div 
             onClick={() => onNavigateToTab('schedule')}
             className="cursor-pointer p-2.5 rounded-xl hover:bg-mono-100 dark:hover:bg-mono-800/50 transition-colors"
           >
             <span className="text-xl sm:text-2xl font-black block">{todaySchedules.length}</span>
-            <span className="text-[11px] sm:text-xs text-mono-500 font-medium">Jadwal Hari Ini</span>
+            <span className="text-[11px] sm:text-xs text-mono-500 font-medium">Jadwal</span>
           </div>
           <div 
             onClick={() => onNavigateToTab('todos')}
@@ -279,92 +266,60 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* Main Grid: Jadwal (Left) & Tasks + Events (Right) */}
+      {/* Main Grid: Jadwal & To-Do (Left) + Tugas & Agenda Luar (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        {/* SECTION 1: JADWAL HARI INI (lg:col-span-5) */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-extrabold tracking-tight">
-              Jadwal ({selectedDayName})
-            </h2>
-            {isSchool && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => onOpenBulkAdd('schedule')}
-                  className="text-xs font-bold text-mono-600 dark:text-mono-400 hover:text-black dark:hover:text-white"
-                >
-                  + Massal
-                </button>
-                <span className="text-mono-400 text-xs"> ~ </span>
-                <button
-                  onClick={() => onOpenAddSchedule(selectedDayName as DayOfWeek)}
-                  className="text-xs font-bold text-mono-700 dark:text-mono-300 hover:text-black dark:hover:text-white"
-                >
-                  + Tambah
-                </button>
-              </div>
-            )}
-          </div>
+        {/* LEFT COLUMN (lg:col-span-5): JADWAL & TO-DO (View + Completion only) */}
+        <div className="lg:col-span-5 space-y-6">
 
-          {!isSchool ? (
-            <div className="p-6 text-center border border-dashed border-mono-300 dark:border-mono-800 rounded-2xl bg-mono-50 dark:bg-mono-900/40">
-              <p className="text-xs sm:text-sm font-semibold text-mono-600 dark:text-mono-400">
-                {selectedDayName} (Hari Libur)
-              </p>
-              <button
-                onClick={() => onNavigateToTab('schedule')}
-                className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-black dark:text-white underline"
-              >
-                <span>Lihat Jadwal Lengkap</span>
-                <ChevronRight className="w-3 h-3" />
-              </button>
+          {/* SECTION 1: JADWAL (Read-only) */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold tracking-tight">
+                Jadwal
+              </h2>
+              {isSchool && (
+                <span className="text-xs font-mono bg-mono-200 dark:bg-mono-800 text-mono-800 dark:text-mono-200 px-2 py-0.5 rounded-full font-bold">
+                  {todaySchedules.length} mapel
+                </span>
+              )}
             </div>
-          ) : todaySchedules.length === 0 ? (
-            <div className="p-6 text-center border border-dashed border-mono-300 dark:border-mono-800 rounded-2xl bg-white dark:bg-mono-900">
-              <p className="text-xs font-medium text-mono-500">
-                Belum ada jadwal untuk hari {selectedDayName}.
-              </p>
-              <div className="flex items-center justify-center gap-2 mt-3">
-                <button
-                  onClick={() => onOpenAddSchedule(selectedDayName as DayOfWeek)}
-                  className="px-3 py-1.5 text-xs font-bold rounded-lg bg-black text-white dark:bg-white dark:text-black"
-                >
-                  + Tambah Jadwal {selectedDayName}
-                </button>
-                <button
-                  onClick={() => onOpenBulkAdd('schedule')}
-                  className="px-3 py-1.5 text-xs font-bold rounded-lg border border-mono-300 dark:border-mono-700"
-                >
-                  + Tambah Massal
-                </button>
+
+            {!isSchool ? (
+              <div className="p-6 text-center border border-dashed border-mono-300 dark:border-mono-800 rounded-2xl bg-mono-50/80 dark:bg-mono-900/40">
+                <p className="text-xs sm:text-sm font-semibold text-mono-600 dark:text-mono-400">
+                  Hari Libur
+                </p>
               </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {todaySchedules.map((schedule) => {
-                const isOngoing = selectedDate === todayKey && currentHM >= schedule.startTime && currentHM <= schedule.endTime;
-                const scheduleMeta = [schedule.room, schedule.teacher].filter(Boolean).join(' ~ ');
+            ) : todaySchedules.length === 0 ? (
+              <div className="p-6 text-center border border-dashed border-mono-300 dark:border-mono-800 rounded-2xl bg-white dark:bg-mono-900">
+                <p className="text-xs font-medium text-mono-500">
+                  Belum ada jadwal.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {todaySchedules.map((schedule) => {
+                  const isOngoing = selectedDate === todayKey && currentHM >= schedule.startTime && currentHM <= schedule.endTime;
+                  const scheduleMeta = [schedule.room, schedule.teacher].filter(Boolean).join(' ~ ');
 
-                // Check tasks linked to this subject
-                const subjectTasks = tasks.filter(t => 
-                  !t.completed && (
-                    t.scheduleId === schedule.id || 
-                    (t.subjectName && t.subjectName.trim().toLowerCase() === schedule.subject.trim().toLowerCase())
-                  )
-                );
+                  const subjectTasks = tasks.filter(t => 
+                    !t.completed && (
+                      t.scheduleId === schedule.id || 
+                      (t.subjectName && t.subjectName.trim().toLowerCase() === schedule.subject.trim().toLowerCase())
+                    )
+                  );
 
-                return (
-                  <div
-                    key={schedule.id}
-                    className={`p-3.5 rounded-xl border transition-all ${
-                      isOngoing
-                        ? 'bg-mono-100 dark:bg-mono-800 border-black dark:border-white shadow-sm ring-1 ring-black dark:ring-white'
-                        : 'bg-white dark:bg-mono-900 border-mono-200 dark:border-mono-800 hover:border-mono-400'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-1 flex-1">
+                  return (
+                    <div
+                      key={schedule.id}
+                      className={`p-3.5 rounded-2xl border transition-all ${
+                        isOngoing
+                          ? 'bg-mono-100 dark:bg-mono-800 border-black dark:border-white shadow-sm ring-1 ring-black dark:ring-white'
+                          : 'bg-white dark:bg-mono-900 border-mono-200 dark:border-mono-800'
+                      }`}
+                    >
+                      <div className="space-y-1">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-mono font-bold bg-mono-200 dark:bg-mono-800 text-mono-900 dark:text-mono-100 px-2 py-0.5 rounded">
                             {schedule.startTime} - {schedule.endTime}
@@ -375,7 +330,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <h3 className="font-bold text-sm tracking-tight">
+                        <h3 className="font-extrabold text-sm tracking-tight pt-0.5">
                           {schedule.subject}
                         </h3>
                         {scheduleMeta && (
@@ -388,8 +343,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             {schedule.notes}
                           </p>
                         )}
-
-                        {/* Display linked tasks tag */}
                         {subjectTasks.length > 0 && (
                           <div className="pt-1 flex flex-wrap gap-1">
                             {subjectTasks.map(st => (
@@ -406,75 +359,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </div>
                         )}
                       </div>
-
-                      {/* Action buttons: Add task & Edit schedule */}
-                      <div className="flex items-center gap-1 self-start">
-                        <button
-                          onClick={() => onOpenAddTask(schedule.subject, undefined)}
-                          className="px-2 py-1 text-xs font-bold text-mono-600 dark:text-mono-400 hover:text-black dark:hover:text-white rounded-lg hover:bg-mono-200 dark:hover:bg-mono-800 transition-colors"
-                          title={`Tambah tugas untuk ${schedule.subject}`}
-                        >
-                          + Tugas
-                        </button>
-                        {onOpenEditSchedule && (
-                          <button
-                            onClick={() => onOpenEditSchedule(schedule)}
-                            className="p-1.5 text-mono-400 hover:text-black dark:hover:text-white rounded-lg hover:bg-mono-200 dark:hover:bg-mono-800 transition-colors"
-                            title="Edit Jadwal"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
                     </div>
-                  </div>
-                );
-              })}
-              
-              <div className="text-right pt-1">
-                <button
-                  onClick={() => onNavigateToTab('schedule')}
-                  className="text-xs font-bold text-mono-500 hover:text-black dark:hover:text-white inline-flex items-center gap-1"
-                >
-                  <span>Kelola Semua Jadwal</span>
-                  <ChevronRight className="w-3 h-3" />
-                </button>
+                  );
+                })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* SECTION: TO-DO LIST HARI INI */}
-          <div className="space-y-3 pt-2 border-t border-mono-200 dark:border-mono-800">
+          {/* SECTION 2: TO-DO LIST (View + Toggle Completion only) */}
+          <div className="space-y-3 pt-4 border-t border-mono-200 dark:border-mono-800">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-extrabold tracking-tight">
-                  To-Do ({selectedDayName})
-                </h2>
-                {todayTodos.length > 0 && (
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-mono-200 dark:bg-mono-800 text-mono-800 dark:text-mono-200">
-                    {completedTodosToday}/{todayTodos.length}
-                  </span>
-                )}
-              </div>
-              <button
-                onClick={onOpenAddTodo}
-                className="text-xs font-bold text-mono-700 dark:text-mono-300 hover:text-black dark:hover:text-white"
-              >
-                + Tambah To-Do
-              </button>
+              <h2 className="text-base font-extrabold tracking-tight">
+                To-Do
+              </h2>
+              {todayTodos.length > 0 && (
+                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-mono-200 dark:bg-mono-800 text-mono-800 dark:text-mono-200">
+                  {completedTodosToday}/{todayTodos.length} selesai
+                </span>
+              )}
             </div>
 
             {todayTodos.length === 0 ? (
-              <div className="p-4 text-center border border-dashed border-mono-200 dark:border-mono-800 rounded-2xl bg-white dark:bg-mono-900">
-                <p className="text-xs text-mono-500">
-                  Tidak ada kegiatan to-do untuk hari ini.
+              <div className="p-5 text-center border border-dashed border-mono-200 dark:border-mono-800 rounded-2xl bg-white dark:bg-mono-900">
+                <p className="text-xs text-mono-500 font-medium">
+                  Tidak ada kegiatan to-do.
                 </p>
-                <button
-                  onClick={onOpenAddTodo}
-                  className="mt-2 text-xs font-bold text-black dark:text-white underline"
-                >
-                  + Tambah To-Do Baru
-                </button>
               </div>
             ) : (
               <div className="space-y-2">
@@ -484,90 +393,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     todo={todo}
                     currentDateKey={selectedDate}
                     onToggle={onToggleTodo}
-                    onEdit={onOpenEditTodo}
-                    onDelete={onDeleteTodo}
                     showRepeatBadge={false}
+                    readOnly={true}
                   />
                 ))}
-                <div className="text-right pt-1">
-                  <button
-                    onClick={() => onNavigateToTab('todos')}
-                    className="text-xs font-bold text-mono-500 hover:text-black dark:hover:text-white inline-flex items-center gap-1"
-                  >
-                    <span>Buka Tab To-Do Lengkap</span>
-                    <ChevronRight className="w-3 h-3" />
-                  </button>
-                </div>
               </div>
             )}
           </div>
-
-          {/* Quick Daily Scratchpad / Memo */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-mono-900 border border-mono-200 dark:border-mono-800 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-bold uppercase tracking-wider text-mono-500">
-                Catatan Hari Ini
-              </div>
-              {isNoteSaved && (
-                <span className="text-[10px] text-mono-400 font-mono">
-                  Tersimpan
-                </span>
-              )}
-            </div>
-            <textarea
-              value={dailyNote}
-              onChange={handleNoteChange}
-              placeholder="Tulis catatan cepat atau hal yang harus dibawa..."
-              rows={3}
-              className="w-full text-xs p-2.5 rounded-xl bg-mono-50 dark:bg-mono-950 border border-mono-200 dark:border-mono-800 text-mono-900 dark:text-mono-100 placeholder-mono-400 focus:outline-none focus:ring-1 focus:ring-black dark:focus:ring-white resize-none"
-            />
-          </div>
         </div>
 
-        {/* SECTION 2 & 3: TUGAS/PR & AGENDA LUAR (lg:col-span-7) */}
+        {/* RIGHT COLUMN (lg:col-span-7): TUGAS & AGENDA LUAR (View + Completion only) */}
         <div className="lg:col-span-7 space-y-6">
 
-          {/* SECTION 2: TUGAS / PR */}
+          {/* SECTION 3: TUGAS */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-extrabold tracking-tight">
-                  Tugas & PR
+                  Tugas
                 </h2>
                 <span className="text-xs font-mono bg-mono-200 dark:bg-mono-800 text-mono-800 dark:text-mono-200 px-2 py-0.5 rounded-full font-bold">
                   {dateTasks.filter(t => !t.completed).length} aktif
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
-                {/* Filter toggle: hide completed */}
-                <button
-                  onClick={() => setHideCompletedTasks(!hideCompletedTasks)}
-                  className={`px-2 py-1 rounded-lg border text-xs font-medium transition-colors ${
-                    hideCompletedTasks
-                      ? 'border-mono-900 bg-black text-white dark:bg-white dark:text-black dark:border-white'
-                      : 'border-mono-300 dark:border-mono-700 text-mono-600 dark:text-mono-400'
-                  }`}
-                >
-                  <span className="text-[10px]">
-                    {hideCompletedTasks ? "Sembunyikan Selesai" : "Tampilkan Selesai"}
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => onOpenBulkAdd('task')}
-                  className="px-2.5 py-1 text-xs font-bold rounded-lg border border-mono-300 dark:border-mono-700 hover:border-black dark:hover:border-white"
-                >
-                  + Massal
-                </button>
-
-                <button
-                  onClick={() => onOpenAddTask(undefined, selectedDate)}
-                  className="px-2.5 py-1 text-xs font-bold rounded-lg bg-black text-white dark:bg-white dark:text-black hover:opacity-90"
-                >
-                  + Tambah
-                </button>
-              </div>
+              {/* View Filter toggle: hide completed */}
+              <button
+                onClick={() => setHideCompletedTasks(!hideCompletedTasks)}
+                className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                  hideCompletedTasks
+                    ? 'border-mono-900 bg-black text-white dark:bg-white dark:text-black dark:border-white'
+                    : 'border-mono-300 dark:border-mono-700 text-mono-600 dark:text-mono-400'
+                }`}
+              >
+                <span className="text-[10px]">
+                  {hideCompletedTasks ? "Sembunyikan Selesai" : "Tampilkan Selesai"}
+                </span>
+              </button>
             </div>
 
             {dateTasks.length === 0 ? (
@@ -575,21 +437,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <p className="text-xs font-medium text-mono-500">
                   Tidak ada tugas untuk tanggal ini.
                 </p>
-                <div className="flex items-center justify-center gap-2 mt-2">
-                  <button
-                    onClick={() => onOpenAddTask(undefined, selectedDate)}
-                    className="text-xs font-bold underline text-black dark:text-white"
-                  >
-                    + Tambah tugas baru
-                  </button>
-                  <span className="text-mono-400 text-xs"> ~ </span>
-                  <button
-                    onClick={() => onOpenBulkAdd('task')}
-                    className="text-xs font-bold underline text-mono-600 dark:text-mono-300"
-                  >
-                    + Tambah Massal
-                  </button>
-                </div>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -599,15 +446,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     task={task}
                     onToggleTask={onToggleTask}
                     onUpdateSubTasks={onUpdateSubTasks}
-                    onEdit={onOpenEditTask}
-                    onDelete={onDeleteTask}
+                    readOnly={true}
                   />
                 ))}
               </div>
             )}
           </div>
 
-          {/* SECTION 3: AGENDA LUAR */}
+          {/* SECTION 4: AGENDA LUAR */}
           <div className="space-y-3 pt-4 border-t border-mono-200 dark:border-mono-800">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -618,21 +464,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {dateEvents.length}
                 </span>
               </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => onOpenBulkAdd('event')}
-                  className="px-2.5 py-1 text-xs font-bold rounded-lg border border-mono-300 dark:border-mono-700 hover:border-black dark:hover:border-white"
-                >
-                  + Massal
-                </button>
-                <button
-                  onClick={() => onOpenAddEvent(selectedDate)}
-                  className="px-2.5 py-1 text-xs font-bold rounded-lg bg-black text-white dark:bg-white dark:text-black hover:opacity-90"
-                >
-                  + Tambah
-                </button>
-              </div>
             </div>
 
             {dateEvents.length === 0 ? (
@@ -640,21 +471,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <p className="text-xs font-medium text-mono-500">
                   Tidak ada agenda untuk tanggal ini.
                 </p>
-                <div className="flex items-center justify-center gap-2 mt-2">
-                  <button
-                    onClick={() => onOpenAddEvent(selectedDate)}
-                    className="text-xs font-bold underline text-black dark:text-white"
-                  >
-                    + Tambah agenda
-                  </button>
-                  <span className="text-mono-400 text-xs"> ~ </span>
-                  <button
-                    onClick={() => onOpenBulkAdd('event')}
-                    className="text-xs font-bold underline text-mono-600 dark:text-mono-300"
-                  >
-                    + Tambah Massal
-                  </button>
-                </div>
               </div>
             ) : (
               <div className="space-y-2">
@@ -663,20 +479,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     evt.time ? `Pukul ${evt.time}` : '',
                     evt.location
                   ].filter(Boolean).join(' ~ ');
+                  const completedLabel = evt.completed && evt.completedAt ? formatCompletedTimestamp(evt.completedAt) : '';
 
                   return (
                     <div
                       key={evt.id}
-                      className={`p-3.5 rounded-xl border transition-all ${
+                      className={`p-3.5 rounded-2xl border transition-all ${
                         evt.completed
-                          ? 'bg-mono-50 dark:bg-mono-950 border-mono-200 dark:border-mono-800 opacity-60'
+                          ? 'bg-mono-50/80 dark:bg-mono-900/40 border-mono-200 dark:border-mono-800'
                           : evt.tier === 'penting'
-                          ? 'bg-white dark:bg-mono-900 border-2 border-black dark:border-white shadow-sm'
+                          ? 'bg-white dark:bg-mono-900 border-mono-300 dark:border-mono-700 border-l-4 border-l-black dark:border-l-white shadow-sm'
                           : 'bg-white dark:bg-mono-900 border-mono-200 dark:border-mono-800 hover:border-mono-400'
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        {/* Checkbox */}
+                        {/* Completion Checkbox */}
                         <button
                           onClick={() => onToggleEvent(evt.id)}
                           className="mt-0.5 text-mono-900 dark:text-mono-100 hover:scale-110 active:scale-95 transition-transform"
@@ -691,19 +508,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center flex-wrap gap-2">
-                            {/* Tier Badge */}
                             {evt.tier === 'penting' && (
-                              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-black text-white dark:bg-white dark:text-black">
+                              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-black text-white dark:bg-white dark:text-black">
                                 PENTING
                               </span>
                             )}
                             {evt.tier === 'sedang' && (
-                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-mono-200 dark:bg-mono-800 text-mono-800 dark:text-mono-200">
+                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border border-black dark:border-white text-mono-900 dark:text-mono-100">
                                 SEDANG
                               </span>
                             )}
                             {evt.tier === 'tidak' && (
-                              <span className="text-[10px] font-normal uppercase tracking-wider px-2 py-0.5 rounded border border-mono-300 dark:border-mono-700 text-mono-600 dark:text-mono-400">
+                              <span className="text-[10px] font-normal uppercase tracking-wider px-2 py-0.5 rounded-md bg-mono-200 dark:bg-mono-800 text-mono-600 dark:text-mono-400">
                                 BIASA
                               </span>
                             )}
@@ -715,35 +531,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             )}
                           </div>
 
-                          <h3 className={`text-sm font-bold mt-1 tracking-tight ${evt.completed ? 'line-through text-mono-400' : ''}`}>
+                          <h3 className={`text-sm font-extrabold mt-1 tracking-tight ${evt.completed ? 'line-through text-mono-500' : 'text-mono-950 dark:text-mono-50'}`}>
                             {evt.title}
                           </h3>
+
+                          {completedLabel && (
+                            <div className="text-[11px] font-mono font-semibold text-mono-700 dark:text-mono-300 bg-mono-100 dark:bg-mono-800/70 px-2 py-0.5 rounded-lg inline-block mt-1.5 border border-mono-200 dark:border-mono-700">
+                              Selesai pada {completedLabel}
+                            </div>
+                          )}
 
                           {evt.description && (
                             <p className="text-xs text-mono-600 dark:text-mono-400 mt-1">
                               {evt.description}
                             </p>
                           )}
-                        </div>
-
-                        {/* Action buttons: Edit & Delete */}
-                        <div className="flex items-center gap-1 self-start">
-                          {onOpenEditEvent && (
-                            <button
-                              onClick={() => onOpenEditEvent(evt)}
-                              className="p-1 text-mono-400 hover:text-black dark:hover:text-white transition-colors"
-                              title="Edit agenda"
-                            >
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => onDeleteEvent(evt.id)}
-                            className="p-1 text-mono-400 hover:text-black dark:hover:text-white transition-colors"
-                            title="Hapus agenda"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
                         </div>
                       </div>
                     </div>
@@ -755,6 +557,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         </div>
 
+      </div>
+
+      {/* BOTTOM SECTION: CATATAN (Separated completely at the very bottom) */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-mono-900 border border-mono-200 dark:border-mono-800 shadow-sm space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-mono-500">
+              CATATAN
+            </div>
+            <h2 className="text-base font-extrabold tracking-tight">
+              Catatan Hari Ini
+            </h2>
+          </div>
+          {isNoteSaved && (
+            <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-lg bg-mono-100 dark:bg-mono-800 text-mono-600 dark:text-mono-300">
+              Tersimpan
+            </span>
+          )}
+        </div>
+        <textarea
+          value={dailyNote}
+          onChange={handleNoteChange}
+          placeholder="Tulis catatan harian, refleksi, atau hal penting hari ini..."
+          rows={3}
+          className="w-full text-xs sm:text-sm p-3 rounded-2xl bg-mono-50 dark:bg-mono-950 border border-mono-200 dark:border-mono-800 text-mono-900 dark:text-mono-100 placeholder-mono-400 focus:outline-none focus:ring-1 focus:ring-black dark:focus:ring-white resize-none"
+        />
       </div>
 
     </div>

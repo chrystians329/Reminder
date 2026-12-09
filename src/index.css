@@ -25,6 +25,25 @@
   }
 }
 
+/* Contrasting monochrome textured background */
+.bg-mono-surface {
+  background-color: #f6f6f6;
+  background-image:
+    radial-gradient(rgba(10, 10, 10, 0.085) 1px, transparent 1px),
+    radial-gradient(circle at 12% 10%, rgba(0, 0, 0, 0.04) 0%, transparent 45%),
+    radial-gradient(circle at 88% 85%, rgba(0, 0, 0, 0.045) 0%, transparent 45%);
+  background-size: 22px 22px, 100% 100%, 100% 100%;
+}
+
+.dark .bg-mono-surface {
+  background-color: #080808;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px),
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.05) 0%, transparent 45%),
+    radial-gradient(circle at 88% 85%, rgba(255, 255, 255, 0.04) 0%, transparent 45%);
+  background-size: 22px 22px, 100% 100%, 100% 100%;
+}
+
 /* Custom monochrome scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

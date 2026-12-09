@@ -5,6 +5,7 @@ import {
   Edit2
 } from 'lucide-react';
 import { SchoolSchedule, TaskItem, OutOfSchoolEvent, DayOfWeek } from '../types';
+import { StorageService } from '../services/storage';
 import { 
   formatDateKey, 
   getDayName, 
@@ -45,6 +46,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 }) => {
   const todayKey = formatDateKey(new Date());
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  const dailyNotes = StorageService.getAllDailyNotes();
+  const selectedDayNote = dailyNotes[selectedDate]?.content?.trim() || '';
   
   // Current visible month/year
   const [viewDate, setViewDate] = useState<Date>(new Date());
@@ -238,6 +241,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               const cellTasks = tasks.filter(t => t.dueDate === cell.dateStr);
               const cellEvents = events.filter(e => e.date === cell.dateStr);
               const hasImportantEvent = cellEvents.some(e => e.tier === 'penting');
+              const hasNote = Boolean(dailyNotes[cell.dateStr]?.content?.trim());
 
               return (
                 <button
@@ -298,6 +302,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         {cellEvents.length}A
                       </span>
                     )}
+                    {hasNote && (
+                      <span className={`text-[9px] font-mono font-black px-1 rounded-sm ${
+                        isSelected
+                          ? 'bg-white text-black dark:bg-black dark:text-white'
+                          : 'bg-black text-white dark:bg-white dark:text-black'
+                      }`}>
+                        NT
+                      </span>
+                    )}
                   </div>
                 </button>
               );
@@ -305,12 +318,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
 
           {/* Legend with ~ */}
-          <div className="pt-3 border-t border-mono-200 dark:border-mono-800 text-[11px] text-mono-500 font-mono">
+          <div className="pt-3 border-t border-mono-200 dark:border-mono-800 text-[11px] text-mono-500 font-mono flex flex-wrap gap-y-1">
             <span>SCH: Sekolah</span>
             <span className="mx-2"> ~ </span>
             <span>T: Tugas</span>
             <span className="mx-2"> ~ </span>
             <span>A: Agenda</span>
+            <span className="mx-2"> ~ </span>
+            <span>NT: Catatan</span>
           </div>
         </div>
 
@@ -394,7 +409,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             {/* 2. Tasks Due on Selected Date */}
             <div className="space-y-2 pt-2 border-t border-mono-200 dark:border-mono-800">
               <div className="flex items-center justify-between text-xs font-extrabold">
-                <span>Tugas & PR Jatuh Tempo</span>
+                <span>Tugas Jatuh Tempo</span>
                 <span className="text-[10px] font-mono text-mono-500">{selectedDayTasks.length}</span>
               </div>
 
@@ -487,6 +502,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </div>
+
+            {/* 4. Daily Note on Selected Date */}
+            <div className="space-y-2 pt-2 border-t border-mono-200 dark:border-mono-800">
+              <div className="flex items-center justify-between text-xs font-extrabold">
+                <span>Catatan</span>
+                {selectedDayNote && (
+                  <span className="text-[10px] font-mono font-black px-1.5 py-0.2 rounded bg-black text-white dark:bg-white dark:text-black">
+                    NT
+                  </span>
+                )}
+              </div>
+
+              {!selectedDayNote ? (
+                <p className="text-xs text-mono-500 italic">Tidak ada catatan pada tanggal ini.</p>
+              ) : (
+                <div className="p-3 rounded-xl bg-mono-50 dark:bg-mono-950 border border-mono-200 dark:border-mono-800 text-xs text-mono-800 dark:text-mono-200 whitespace-pre-wrap leading-relaxed">
+                  {selectedDayNote}
                 </div>
               )}
             </div>

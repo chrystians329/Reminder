@@ -83,7 +83,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         {/* Judul Tugas */}
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-mono-700 dark:text-mono-300 mb-1">
-            Judul Tugas / PR *
+            Judul Tugas *
           </label>
           <input
             type="text"
